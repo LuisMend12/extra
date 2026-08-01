@@ -14,6 +14,7 @@ from agent_engine.core.spec import (
     BaseModelConfig,
     BasePromptSet,
     DefaultsConfig,
+    FailurePolicy,
     GraphNode,
     HooksConfig,
     HookSpec,
@@ -30,7 +31,7 @@ from agent_engine.core.spec import (
 )
 from agent_engine.parsers.errors import ParseError
 from agent_engine.parsers.parser import Parser
-from agent_engine.runtime.hooks.models import HOOK_POINTS
+from agent_engine.runtime.hooks.models import DEFAULT_FAILURE_POLICY, HOOK_POINTS
 
 _SECRET_MARKERS = ("api_key", "apikey", "secret", "token", "password", "private_key")
 _SECRET_KEY_EXEMPTIONS = {"max_tokens"}
@@ -146,7 +147,9 @@ def _build_hooks(raw: Any) -> HooksConfig:
                 HookSpec(
                     point=point,
                     ref=entry.get("ref"),
-                    failure_policy=entry.get("failure_policy", "fail"),
+                    failure_policy=FailurePolicy(
+                        entry.get("failure_policy", DEFAULT_FAILURE_POLICY[point])
+                    ),
                     plugin=entry.get("plugin"),
                     method=entry.get("method"),
                 )
@@ -244,9 +247,10 @@ def _validate_hook_entry(point: str, index: int, entry: Any, errors: list[Valida
                 "Removed field; hook configuration belongs in hook/plugin code",
             )
         )
-    policy = entry.get("failure_policy", "fail")
-    if policy not in ("fail", "warn"):
-        errors.append(ValidationError(f"{base}.failure_policy", "Must be 'fail' or 'warn'"))
+    policy = entry.get("failure_policy", FailurePolicy.FAIL.value)
+    options = [p.value for p in FailurePolicy]
+    if policy not in options:
+        errors.append(ValidationError(f"{base}.failure_policy", f"Must be one of {options}"))
 
 
 def _validate_hooks(hooks: Any, errors: list[ValidationError]) -> None:
